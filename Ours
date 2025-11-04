@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Polar Bear vs Fish — 2D Mobile</title>
+  <style>
+    :root { --bg:#0b172a; --fg:#e2e8f0; --accent:#38bdf8; --accent2:#f472b6; --danger:#ef4444; --ok:#22c55e; }
+    html,body{height:100%;margin:0;background:radial-gradient(1200px 800px at 70% 20%, #13243e 0%, var(--bg) 60%);font-family:system-ui,Segoe UI,Roboto,Helvetica,Arial,sans-serif;color:var(--fg);touch-action:none;user-select:none;overflow:hidden}
+    #wrap{position:relative;display:grid;place-items:center;height:100%;padding:16px}
+    canvas{background:linear-gradient(#0b1931 0%, #0c203c 60%, #0e2a4e 100%);border-radius:16px;box-shadow:0 20px 60px rgba(0,0,0,.35), inset 0 0 0 1px rgba(255,255,255,.06)}
+
+    .hud{position:absolute;inset:0;pointer-events:none}
+    .topbar{position:absolute;left:50%;top:16px;transform:translateX(-50%);background:rgba(255,255,255,.06);backdrop-filter:blur(6px);border:1px solid rgba(255,255,255,.15);border-radius:999px;padding:8px 14px;display:flex;gap:14px;align-items:center;font-weight:600;pointer-events:none}
+    .pill{display:inline-flex;gap:8px;align-items:center}
+    .dot{width:10px;height:10px;border-radius:50%}
+    .hp{--c:var(--ok)}
+    .hp .dot{background:var(--c)}
+    .score .dot{background:var(--accent)}
+    .lvl .dot{background:var(--accent2)}
+
+    .overlay{position:absolute;inset:0;z-index:10;display:grid;place-items:center;background:linear-gradient(180deg, rgba(11,23,42,.85), rgba(11,23,42,.65));text-align:center;pointer-events:auto}
+    .overlay.hidden{display:none !important}
+    .card{background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);border-radius:18px;padding:20px;max-width:720px;box-shadow:0 12px 40px rgba(0,0,0,.35)}
+    h1{margin:.2rem 0 0;font-size:clamp(22px, 3.5vw, 34px)}
+    p{opacity:.9}
+    .kbd{font-weight:700;border:1px solid rgba(255,255,255,.3);padding:.1rem .45rem;border-radius:6px;background:rgba(255,255,255,.08)}
+    .btns{display:flex;gap:10px;justify-content:center;margin-top:12px}
+    button{border:none;background:linear-gradient(180deg,#38bdf8,#0284c7);color:white;font-weight:800;letter-spacing:.3px;padding:12px 16px;border-radius:12px;cursor:pointer;box-shadow:0 8px 24px rgba(2,132,199,.35);}
+    button.secondary{background:linear-gradient(180deg,#94a3b8,#475569)}
+    .footer{position:absolute;bottom:10px;right:14px;opacity:.6;font-size:12px}
+
+    /* Boutons tactiles */
+    .mobile-controls{position:absolute;bottom:10px;left:0;right:0;display:flex;justify-content:space-between;pointer-events:auto;z-index:20;touch-action:manipulation}
+    .ctrl-group{display:flex;gap:12px;margin:0 16px}
+    .ctrl-btn{width:64px;height:64px;border-radius:50%;background:rgba(255,255,255,.1);border:2px solid rgba(255,255,255,.2);backdrop-filter:blur(4px);display:grid;place-items:center;font-size:28px;color:white;user-select:none}
+    .ctrl-btn:active{background:rgba(56,189,248,.3)}
+    @media (min-width:900px){.mobile-controls{display:none}}
+  </style>
+</head>
+<body>
+<div id="wrap">
+  <canvas id="game" width="960" height="540"></canvas>
+  <div class="hud" aria-hidden="true">
+    <div class="topbar">
+      <span class="pill hp"><span class="dot"></span> PV: <span id="hp">3</span></span>
+      <span class="pill score"><span class="dot"></span> Score: <span id="score">0</span></span>
+      <span class="pill lvl"><span class="dot"></span> Niveau: <span id="level">1</span></span>
+    </div>
+    <div id="overlay" class="overlay">
+      <div class="card">
+        <h1 id="title">Polar Bear vs Fish</h1>
+        <p id="subtitle">Déplace-toi avec <span class="kbd">←</span><span class="kbd">→</span>, saute avec <span class="kbd">↑</span> ou <span class="kbd">Espace</span>, lance une boule de neige avec <span class="kbd">Ctrl</span> ou <span class="kbd">F</span>.</p>
+        <div class="btns">
+          <button id="play" type="button">Jouer</button>
+          <button id="how" class="secondary" type="button">Commandes</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="mobile-controls">
+    <div class="ctrl-group">
+      <div id="btnLeft" class="ctrl-btn">⬅️</div>
+      <div id="btnRight" class="ctrl-btn">➡️</div>
+    </div>
+    <div class="ctrl-group">
+      <div id="btnJump" class="ctrl-btn">⤴️</div>
+      <div id="btnFire" class="ctrl-btn">❄️</div>
+    </div>
+  </div>
+
+  <div class="footer">© Toi • Version mobile</div>
+</div>
+
+<script>
+window.addEventListener('DOMContentLoaded',()=>{
+  const now=()=>performance.now();
+  const canvas=document.getElementById('game');
+  const ctx=canvas.getContext('2d');
+  const DPR=Math.min(2,window.devicePixelRatio||1);const W=960,H=540;
+  canvas.width=W*DPR;canvas.height=H*DPR;ctx.setTransform(DPR,0,0,DPR,0,0);
+  const resize=()=>{const s=Math.min((window.innerWidth-32)/W,(window.innerHeight-32)/H,1);canvas.style.width=W*s+'px';canvas.style.height=H*s+'px';};resize();window.addEventListener('resize',resize);
+
+  const overlay=document.getElementById('overlay');const titleEl=document.getElementById('title');const subtitleEl=document.getElementById('subtitle');const playBtn=document.getElementById('play');const howBtn=document.getElementById('how');const hpEl=document.getElementById('hp');const scoreEl=document.getElementById('score');const levelEl=document.getElementById('level');const showOverlay=(v)=>overlay.classList.toggle('hidden',!v);
+
+  const btnLeft=document.getElementById('btnLeft');const btnRight=document.getElementById('btnRight');const btnJump=document.getElementById('btnJump');const btnFire=document.getElementById('btnFire');
+
+  const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));const rand=(a,b)=>Math.random()*(b-a)+a;const rectIntersects=(a,b)=>a.x<b.x+b.w&&a.x+a.w>b.x&&a.y<b.y+b.h&&a.y+a.h>b.y;const roundRect=(x,y,w,h,r)=>{ctx.beginPath();ctx.moveTo(x+r,y);ctx.arcTo(x+w,y,x+w,y+h,r);ctx.arcTo(x+w,y+h,x,y+h,r);ctx.arcTo(x,y+h,x,y,r);ctx.arcTo(x,y,x+w,y,r);ctx.closePath();ctx.fill();};const polygon=(p)=>{ctx.beginPath();ctx.moveTo(p[0][0],p[0][1]);for(let i=1;i<p.length;i++)ctx.lineTo(p[i][0],p[i][1]);ctx.closePath();ctx.fill();};
+
+  class Input{constructor(){this.left=this.right=this.jump=this.fire=false;this.pressed=new Set();window.addEventListener('keydown',e=>this.setKey(e.key.toLowerCase(),true));window.addEventListener('keyup',e=>this.setKey(e.key.toLowerCase(),false));}
+  setKey(k,on){if(['arrowleft','a'].includes(k))this.left=on;if(['arrowright','d'].includes(k))this.right=on;if(['arrowup','w',' '].includes(k))this.jump=on;if(['control','f'].includes(k))this.fire=on;}}
+
+  class Particle{constructor(x,y,dx,dy,life,color){Object.assign(this,{x,y,dx,dy,life,color,age:0});}step(dt){this.x+=this.dx*dt;this.y+=this.dy*dt;this.age+=dt;this.dy+=40*dt;}draw(){ctx.globalAlpha=clamp(1-(this.age/this.life),0,1);ctx.fillStyle=this.color;ctx.fillRect(this.x,this.y,3,3);ctx.globalAlpha=1;}get dead(){return this.age>this.life}}
+  class Snowball{constructor(x,y,dir){Object.assign(this,{x,y,w:10,h:10,vx:280*dir,vy:-40,life:2,age:0});}step(dt){this.x+=this.vx*dt;this.y+=this.vy*dt;this.vy+=260*dt;this.age+=dt;}draw(){ctx.fillStyle='#e5f6ff';ctx.beginPath();ctx.arc(this.x+5,this.y+5,5,0,Math.PI*2);ctx.fill();}get dead(){return this.age>this.life||this.y>H+20||this.x<-20||this.x>W+20}get box(){return this}}
+  class Fish{constructor(x,y,l){Object.assign(this,{x,y,w:38,h:22,baseY:y,speed:rand(60,100)+l*12,dir:Math.random()<.5?-1:1,frozen:false,freezeT:0,phase:rand(0,Math.PI*2)});}step(dt){if(this.frozen){this.freezeT-=dt;if(this.freezeT<=0)this.frozen=false;}else{this.x+=this.dir*this.speed*dt;this.phase+=dt*2;this.y=this.baseY+Math.sin(this.phase+this.x*0.02)*8;if(this.x<-50)this.x=W+30;if(this.x>W+50)this.x=-30;}}freeze(){this.frozen=true;this.freezeT=2;}draw(){ctx.save();ctx.translate(this.x+this.w/2,this.y+this.h/2);ctx.scale(this.dir,1);ctx.translate(-this.w/2,-this.h/2);ctx.fillStyle=this.frozen?'#bfeafe':'#60a5fa';ctx.beginPath();ctx.ellipse(18,11,18,10,0,0,Math.PI*2);ctx.fill();ctx.beginPath();ctx.moveTo(34,11);ctx.lineTo(44,4);ctx.lineTo(44,18);ctx.closePath();ctx.fill();ctx.fillStyle='#0b1324';ctx.beginPath();ctx.arc(9,9,2.5,0,Math.PI*2);ctx.fill();ctx.restore();}get box(){return this}}
+  class Player{constructor(){this.reset()}reset(){this.x=100;this.y=H-120;this.w=34;this.h=44;this.vx=0;this.vy=0;this.onGround=false;this.dir=1;this.invul=0;}hit(){if(this.invul<=0){game.hp--;this.invul=1;game.spark(this.x+this.w/2,this.y+this.h/2,'#ef4444');if(game.hp<=0)game.gameOver();}}step(dt,i){const a=900,mv=230,f=900;if(i.left){this.vx-=a*dt;this.dir=-1;}if(i.right){this.vx+=a*dt;this.dir=1;}if(!i.left&&!i.right){if(this.vx>0)this.vx=Math.max(0,this.vx-f*dt);else if(this.vx<0)this.vx=Math.min(0,this.vx+f*dt);}this.vx=clamp(this.vx,-mv,mv);this.vy+=980*dt;if(i.jump&&this.onGround){this.vy=-420;this.onGround=false;game.spark(this.x+this.w/2,this.y+this.h,'#a5f3fc');}this.x+=this.vx*dt;this.y+=this.vy*dt;if(this.x<0)this.x=0;if(this.x+this.w>W)this.x=W-this.w;const gy=H-60;if(this.y+this.h>=gy){this.y=gy-this.h;this.vy=0;this.onGround=true;}for(const p of game.platforms){if(rectIntersects(this.box,{x:p.x,y:p.y,w:p.w,h:p.h})&&this.vy>0&&this.y+this.h-this.vy*dt<=p.y){this.y=p.y-this.h;this.vy=0;this.onGround=true;}}if(this.invul>0)this.invul-=dt;}draw(){ctx.globalAlpha=.25;ctx.fillStyle="#000";ctx.beginPath();ctx.ellipse(this.x+this.w/2,this.y+this.h,this.w*.45,6,0,0,Math.PI*2);ctx.fill();ctx.globalAlpha=1;const s=this.invul>0?Math.sin(now()*0.03)*2:0;ctx.save();ctx.translate(s,0);ctx.fillStyle="#f8fafc";roundRect(this.x,this.y,this.w,this.h,8);ctx.fillStyle="#e2e8f0";roundRect(this.x+6,this.y+18,this.w-12,this.h-26,10);ctx.fillStyle="#f8fafc";roundRect(this.x-2,this.y-22,this.w+4,26,10);ctx.fillStyle="#e2e8f0";roundRect(this.x+4,this.y-26,10,10,5);roundRect(this.x+this.w-14,this.y-26,10,10,5);ctx.fillStyle="#0b1324";ctx.beginPath();ctx.arc(this.x+this.w/2,this.y-9,3.2,0,Math.PI*2);ctx.fill();ctx.beginPath();ctx.arc(this.x+10,this.y-12,1.5,0,Math.PI*2);ctx.arc(this.x+this.w-10,this.y-12,1.5,0,Math.PI*2);ctx.fill();ctx.restore();}get box(){return this}}
+
+  class Game{constructor(){this.reset();}reset(){this.state='menu';this.hp=3;this.score=0;this.level=1;this.player=new Player();this.input=new Input();this.fish=[];this.snow=[];this.parts=[];this.platforms=[{x:240,y:H-150,w:120,h:18},{x:520,y:H-200,w:120,h:18},{x:760,y:H-120,w:120,h:18}];this.spawnTimer=0;this.spawnCd=2;this.fireCd=0;this.updateHud();showOverlay(true);}start(){this.state='play';showOverlay(false);}gameOver(){this.state='over';showOverlay(true);titleEl.textContent='Partie terminée';subtitleEl.innerHTML=`Score: <b>${this.score}</b> · Niveau: <b>${this.level}</b>`;playBtn.textContent='Rejouer';}spark(x,y,c){for(let i=0;i<14;i++){this.parts.push(new Particle(x,y,rand(-140,140),rand(-140,10),rand(.35,.85),c));}}shoot(){const p=this.player;this.snow.push(new Snowball(p.x+p.w/2,p.y+12,p.dir));this.spark(p.x+p.w/2,p.y+12,'#e0f2fe');}updateHud(){hpEl.textContent=this.hp;scoreEl.textContent=this.score;levelEl.textContent=this.level;document.querySelector('.hp').style.setProperty('--c',this.hp>=2?'var(--ok)':'var(--danger)');}step(dt){if(this.state!=='play')return;const p=this.player,i=this.input;this.fireCd-=dt;if(i.fire&&this.fireCd<=0){this.shoot();this.fireCd=.25;}p.step(dt,i);this.spawnTimer-=dt;if(this.spawnTimer<=0){this.spawnTimer=clamp(this.spawnCd-this.level*0.05,0.6,1.6);const y=rand(H-200,H-100),x=Math.random()<.5?-30:W+30;this.fish.push(new Fish(x,y,this.level));if(Math.random()<0.25)this.level++;this.update
